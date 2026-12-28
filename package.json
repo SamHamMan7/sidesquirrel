@@ -1,0 +1,41 @@
+{
+  "name": "sidesquirrel",
+  "version": "0.1.0",
+  "description": "A dog in the corner of your screen that watches Claude Code. When your agent chases a side quest, tug the leash.",
+  "main": "src/main.js",
+  "bin": {
+    "sidesquirrel": "bin/sidesquirrel.js"
+  },
+  "files": [
+    "bin",
+    "src"
+  ],
+  "scripts": {
+    "start": "node bin/sidesquirrel.js",
+    "test": "node --test test/sim.test.js test/brain.test.js",
+    "clip": "electron demo/render.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "electron": "^45.8.2"
+  },
+  "devDependencies": {
+    "gifenc": "^1.0.3"
+  },
+  "keywords": [
+    "claude-code",
+    "ai-agents",
+    "desktop-pet",
+    "electron",
+    "dachshund",
+    "squirrel"
+  ],
+  "author": "SamHamMan7",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SamHamMan7/sidesquirrel.git"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
