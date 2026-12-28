@@ -30,5 +30,5 @@ if (stay) {
   // It runs on its own so closing the terminal doesn't kill the dog. Wait a moment to catch a failed start.
   child.on('error', e => { console.error('Could not start:', e.message); process.exit(1); });
   child.on('exit', code => { if (code) console.error('It stopped right away. See why with: sidesquirrel --foreground'); else console.log('The dog is already out.'); process.exit(code ? 1 : 0); });
-  setTimeout(() => { console.log('The dog is out, bottom right of your screen. Use its tray icon to connect, resize or quit.'); child.unref(); process.exit(0); }, 2500);
+  setTimeout(() => { console.log('The dog is out, bottom right of your screen. Right-click it to connect, resize or quit.'); child.unref(); process.exit(0); }, 2500);
 }

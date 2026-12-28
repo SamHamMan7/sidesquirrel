@@ -80,7 +80,7 @@ function start() {
   }
 
   function menu() {
-    tray.setContextMenu(Menu.buildFromTemplate([
+    const m = Menu.buildFromTemplate([
       { label: 'Connect to Claude Code', type: 'checkbox', checked: connected(), enabled: !!node, click: toggleConnect },
       { label: `Watch for squirrels (${brain.checks} Haiku checks so far)`, type: 'checkbox', checked: !!brain.judge && brain.watching, enabled: !!brain.judge, click: i => { brain.watching = i.checked; } },
       { type: 'separator' },
@@ -88,13 +88,21 @@ function start() {
       { label: 'Size', submenu: Object.entries(SIZES).map(([label, s]) => ({ label, type: 'radio', checked: s === size, click: () => resize(s) })) },
       { label: 'Hide', type: 'checkbox', checked: !win.isVisible(), click: i => i.checked ? win.hide() : win.showInactive() },
       { label: 'Quit', click: () => app.quit() },
-    ]));
+    ]);
+    tray.setContextMenu(m); return m;
+  }
+  function popup() {                                           // same menu, from the dog or the tray icon
+    if (!tray || win.isDestroyed()) return;
+    // The dog's window never takes focus, and on Windows its menu would then not close when you click elsewhere. The tray's does.
+    const m = menu(); if (process.platform === 'win32') tray.popUpContextMenu(m, screen.getCursorScreenPoint()); else m.popup({ window: win });
   }
 
   app.on('second-instance', (_e, _argv, _cwd, o) => run(o));
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => clearInterval(timer));
-  ipcMain.on('press', () => { held = !!sim.grab(local(screen.getCursorScreenPoint())); });
+  const HINT = 'right-click me to connect me';
+  ipcMain.on('press', () => { const what = sim.grab(local(screen.getCursorScreenPoint())); held = !!what; if (what === 'dog' && !connected()) sim.say('dog', HINT, 4); });
+  ipcMain.on('menu', popup);
   ipcMain.on('release', () => { held = false; sim.drop(); });
 
   app.whenReady().then(async () => {
@@ -111,10 +119,10 @@ function start() {
     for (const e of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(e, moved);
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'tray.png'))); tray.setToolTip('sidesquirrel'); menu();
     tray.on('mouse-enter', menu);
-    if (process.platform === 'win32') tray.on('click', () => { menu(); tray.popUpContextMenu(); });
+    if (process.platform === 'win32') tray.on('click', popup);
     last = performance.now(); timer = setInterval(tick, 16); setInterval(() => brain.sweep(), 5000).unref();
     try { await serve(brain, require('./pipe.js')()); } catch (e) { log('cannot listen for Claude Code:', e.message); }
-    if (!connected()) sim.say('dog', 'click my tray icon to connect me', 9);
+    if (!connected()) sim.say('dog', HINT, 12);
     log(connected() ? 'watching Claude Code.' : 'running, but not connected to Claude Code yet. Run: sidesquirrel connect');
     if (opts.judge && !brain.judge) log('could not find the `claude` command, so no squirrels. Tugging still works.');
   });

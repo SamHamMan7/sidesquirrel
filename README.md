@@ -17,7 +17,7 @@ npm install -g github:SamHamMan7/sidesquirrel
 sidesquirrel
 ```
 
-Then click its tray icon and tick **Connect to Claude Code**. The first start downloads Electron, which is over 100 MB.
+Then right-click the dog and tick **Connect to Claude Code**. (Its tray icon has the same menu.) The first start downloads Electron, which is over 100 MB.
 
 Just want to play? Don't connect it, and pick **Release a pretend squirrel** instead.
 
@@ -34,17 +34,17 @@ Just want to play? Don't connect it, and pick **Release a pretend squirrel** ins
 - **Tug the leash:** grab the red ring and flick. Works any time, squirrel or not.
 - **Shoot the squirrel:** click it.
 
-Either one blocks the agent's next step and reminds it what you asked for. The dog never moves your mouse or takes keyboard focus, and clicks pass through everything but the dog, the ring and the squirrel. Change its size from the tray icon.
+Either one blocks the agent's next step and reminds it what you asked for. The dog never moves your mouse or takes keyboard focus, and clicks pass through everything but the dog, the ring and the squirrel. Right-click the dog to change its size.
 
 ## How it knows
 
 At most once a minute, and only while your agent is taking steps, it asks Haiku whether the recent actions fit your request.
 
 - **No API key:** it uses the `claude` command you're already signed in to.
-- **Usage:** a typical check is about 1,200 tokens and counts toward your plan. The tray icon shows how many it has made.
+- **Usage:** a typical check is about 1,200 tokens and counts toward your plan. The right-click menu shows how many it has made.
 - **What is sent:** your last three prompts and a short summary of recent actions, to Claude and nowhere else.
 - **Out of usage or offline?** It stops asking for 10 minutes at a time.
-- **Turn it off:** from the tray icon, or start with `--no-judge`. Tugging still works.
+- **Turn it off:** from the right-click menu, or start with `--no-judge`. Tugging still works.
 
 Connecting adds hooks to your Claude Code user settings and keeps a copy of the old file next to it. If the dog isn't running, the hooks do nothing. If `claude` is installed somewhere unusual, set `SIDESQUIRREL_CLAUDE` to its full path.
 

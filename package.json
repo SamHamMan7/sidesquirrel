@@ -1,6 +1,6 @@
 {
   "name": "sidesquirrel",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "A dog in the corner of your screen that watches Claude Code. When your agent chases a side quest, tug the leash.",
   "main": "src/main.js",
   "bin": {

@@ -14,5 +14,6 @@ window.dog.onFrame(v => {
   canvas.style.cursor = down ? 'grabbing' : v.over === 'squirrel' ? 'crosshair' : 'grab';
 });
 // The window ignores the mouse except over the ring, the dog and the squirrel; see tick() in main.js.
-canvas.addEventListener('pointerdown', e => { if (e.button) return; canvas.setPointerCapture(e.pointerId); down = true; window.dog.press(); });
+canvas.addEventListener('contextmenu', e => { e.preventDefault(); window.dog.menu(); });   // right-click, or ctrl+click on a Mac
+canvas.addEventListener('pointerdown', e => { if (e.button || e.ctrlKey) return; canvas.setPointerCapture(e.pointerId); down = true; window.dog.press(); });
 for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(t, () => { down = false; window.dog.release(); });

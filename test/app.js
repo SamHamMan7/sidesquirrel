@@ -1,7 +1,7 @@
 // npm run test:app [-- folder-for-screenshots]
 // The real app, window, pipe and hook script, from drift to shot to blocked tool call. The window is invisible,
 // the mouse is pretend, and so is Claude: a stand-in script answers the drift check.
-const { app, screen, Menu } = require('electron');
+const { app, screen, Menu, Tray } = require('electron');
 const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
 const shots = process.argv.slice(2).find(a => !a.startsWith('-') && !a.endsWith('app.js'));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sidesquirrel-app-')), win = process.platform === 'win32';
@@ -29,8 +29,10 @@ const hook = (event, extra = {}) => new Promise(r => {
 });
 const step = (file, extra) => hook('PreToolUse', { ...extra, tool_name: 'Write', tool_input: { file_path: file, content: 'x' } });
 
-let tray; const build = Menu.buildFromTemplate; Menu.buildFromTemplate = t => { tray = t; return build.call(Menu, t); };
-const connectItem = () => tray.find(i => i.label === 'Connect to Claude Code');
+let items, menu, icon, shown = 0, closed = 0;
+const build = Menu.buildFromTemplate; Menu.buildFromTemplate = t => { items = t; menu = build.call(Menu, t); menu.on('menu-will-show', () => shown++); menu.on('menu-will-close', () => closed++); return menu; };
+const setMenu = Tray.prototype.setContextMenu; Tray.prototype.setContextMenu = function (m) { icon = this; return setMenu.call(this, m); };
+const connectItem = () => items.find(i => i.label === 'Connect to Claude Code');
 const settings = () => fs.readFileSync(path.join(dir, 'settings.json'), 'utf8');
 
 let cur = { x: 5, y: 5 };
@@ -47,9 +49,17 @@ app.on('browser-window-created', (_, w) => {
   w.once('show', async () => {
     try {
       await until('first frame', () => v); assert.equal(ignoring, true, 'clicks should pass through');
-      await until('the tray menu', () => tray); assert.ok(connectItem().enabled); assert.equal(connectItem().checked, false);
+      await until('the tray menu', () => items); assert.ok(connectItem().enabled); assert.equal(connectItem().checked, false);
       connectItem().click(); assert.equal(connectItem().checked, true); assert.match(settings(), /hook\.js/);
       connectItem().click(); assert.equal(connectItem().checked, false); assert.doesNotMatch(settings(), /hook\.js/);
+
+      let d = at(v.dog.x, v.dog.y - 30); point(d); await until('the dog to be clickable', () => v.over === 'dog' && ignoring === false, 3000);
+      mouse('mouseDown', { ...d, button: 'right' }); mouse('mouseUp', { ...d, button: 'right' }); await until('the right-click menu', () => shown === 1, 5000);
+      assert.equal(v.mode, 'home', 'a right-click is not a pat'); await wait(300); if (win) icon.closeContextMenu(); else menu.closePopup();
+      await until('the menu to close', () => closed === 1, 5000);
+      mouse('mouseDown', d); mouse('mouseUp', d); await until('a pat, with a hint to connect', () => v.mode === 'pat' && /right-click me/.test(v.bubble?.text), 3000);
+      cur = { x: 5, y: 5 }; await until('the pat to end', () => v.mode === 'home');
+
       await hook('UserPromptSubmit', { prompt: 'fix the typo in README.md' });
       await until('the dog to notice work', () => v.mode === 'home' && !v.idle);
       for (const f of ['poems/01.md', 'poems/02.md', 'poems/03.md']) assert.equal(await step(f), '');
