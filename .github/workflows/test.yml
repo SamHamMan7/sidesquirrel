@@ -1,6 +1,6 @@
 name: tests
 on:
-  push: { branches: [main] }
+  push: { branches: [main, quit-errors] }
   pull_request:
 permissions:
   contents: read
@@ -17,7 +17,19 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci
       - run: npm test
-      - run: npm run test:app
+      - name: app test, five times
         if: runner.os != 'Linux'
+        shell: bash
+        timeout-minutes: 6
+        run: for i in 1 2 3 4 5; do npm run test:app || exit 1; done
+      - name: start and quit from the command line, three times
+        if: runner.os != 'Linux'
+        shell: bash
+        timeout-minutes: 3
+        run: |
+          for i in 1 2 3; do node bin/sidesquirrel.js --no-judge && node bin/sidesquirrel.js squirrel && sleep 2 && node bin/sidesquirrel.js quit && sleep 2 || exit 1; done
+          node bin/sidesquirrel.js quit && { echo "it was still running"; exit 1; }
+          log="${APPDATA:-$HOME/Library/Application Support}/sidesquirrel/error.log"
+          if [ -e "$log" ]; then cat "$log"; exit 1; fi
       - run: xvfb-run -a npx electron --no-sandbox test/live.js
         if: runner.os == 'Linux'

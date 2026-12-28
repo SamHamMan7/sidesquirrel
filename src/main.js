@@ -11,6 +11,13 @@ const WIDE = 1500, TALL = 330, SIZES = { Tiny: 0.45, Small: 0.6, Medium: 0.8, La
 const argv = process.argv.slice(app.isPackaged ? 1 : 2), at = argv.findIndex(a => COMMANDS.includes(a));
 const opts = { cmd: argv[at], label: at >= 0 && argv[at + 1] && !argv[at + 1].startsWith('--') ? argv[at + 1] : '', judge: !argv.includes('--no-judge') };
 
+// Electron's default is a pop-up per error, and an error in a timer means endless pop-ups. Write it down and stop instead.
+process.on('uncaughtException', e => {
+  if (e.code === 'EPIPE') return;                              // the terminal it was printing to is gone
+  try { console.error('[sidesquirrel] stopped by an error:', e.stack); fs.appendFileSync(path.join(app.getPath('userData'), 'error.log'), `${new Date().toISOString()} ${e.stack}\n`); } catch {}
+  app.exit(1);
+});
+
 // A second `sidesquirrel ...` hands its command to the running one.
 if (!app.requestSingleInstanceLock(opts)) app.exit(0);
 else if (opts.cmd) { console.error('The dog is not running. Start it with: sidesquirrel'); app.exit(1); }
