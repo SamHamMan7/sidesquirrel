@@ -66,6 +66,7 @@ npm install
 npm start
 npm test             # logic, hooks and settings
 npm run test:app     # the real app, invisible, with a pretend mouse and a pretend Claude
+npm run test:cli     # starting and quitting from the command line (GitHub only)
 npm run clip         # re-renders the GIF above
 ```
 

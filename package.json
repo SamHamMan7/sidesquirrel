@@ -13,7 +13,8 @@
   "scripts": {
     "start": "node bin/sidesquirrel.js --foreground",
     "test": "node --test test/sim.test.js test/brain.test.js",
-    "test:app": "electron test/live.js",
+    "test:app": "electron test/app.js",
+    "test:cli": "node test/cli.js",
     "clip": "electron demo/render.js"
   },
   "license": "MIT",
