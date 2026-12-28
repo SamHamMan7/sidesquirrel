@@ -77,9 +77,24 @@ test('connect and disconnect leave other settings exactly as they were', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sidesquirrel-')), f = path.join(dir, 'settings.json'); const old = process.env.CLAUDE_CONFIG_DIR; process.env.CLAUDE_CONFIG_DIR = dir;
   const { connect, disconnect, connected } = require('../src/connect.js');
   const mine = { model: 'opus', hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'echo hi' }] }] } };
-  fs.writeFileSync(f, JSON.stringify(mine)); connect(); connect(); assert.ok(connected());
+  fs.writeFileSync(f, JSON.stringify(mine)); connect('claude'); connect('claude'); assert.ok(connected('claude'));
   assert.equal(JSON.parse(fs.readFileSync(f)).hooks.PreToolUse.length, 2);
-  disconnect(); assert.deepEqual(JSON.parse(fs.readFileSync(f)), mine); assert.ok(!connected());
-  fs.writeFileSync(f, '{oops'); assert.throws(connect); assert.equal(fs.readFileSync(f, 'utf8'), '{oops');
+  disconnect('claude'); assert.deepEqual(JSON.parse(fs.readFileSync(f)), mine); assert.ok(!connected('claude'));
+  fs.writeFileSync(f, '{oops'); assert.throws(() => connect('claude')); assert.equal(fs.readFileSync(f, 'utf8'), '{oops');
   if (old === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = old; fs.rmSync(dir, { recursive: true });
+});
+test('Codex: same for its hooks.json, with one command line that works in PowerShell and cmd', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sidesquirrel-')), f = path.join(dir, 'hooks.json'); const old = process.env.CODEX_HOME; process.env.CODEX_HOME = dir;
+  const { connect, disconnect, connected } = require('../src/connect.js'), mine = { description: 'mine', hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo hi' }] }] } };
+  fs.writeFileSync(f, JSON.stringify(mine)); connect('codex'); connect('codex'); assert.ok(connected('codex')); const h = JSON.parse(fs.readFileSync(f)).hooks; assert.equal(h.Stop.length, 2);
+  const c = h.PreToolUse[0].hooks[0]; assert.match(c.command, /hook\.js['"] --sidesquirrel --codex$/); assert.equal(c.args, undefined); if (process.platform === 'win32') assert.doesNotMatch(c.command, /^"/);
+  disconnect('codex'); assert.deepEqual(JSON.parse(fs.readFileSync(f)), mine); assert.ok(!connected('codex'));
+  if (old === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = old; fs.rmSync(dir, { recursive: true });
+});
+test('Codex: its own checker, approvals bark, Esc calms everything, and one agent out of usage does not stop the other', async () => {
+  const asked = [], { b, seen } = setup([], { judge: async (_a, _b, agent) => { asked.push(agent); if (agent === 'codex') throw new Error('out of usage'); return 'side quest'; } });
+  const cx = (n, o) => b.handle({ ...ev(n, o), session_id: 'c', agent: 'codex' }), step = { tool_name: 'Bash', tool_input: { command: 'ls' } };
+  cx('UserPromptSubmit', { prompt: 'x' }); for (let i = 0; i < 6; i++) { cx('PreToolUse', step); await settle(); } assert.deepEqual(asked, ['codex']); assert.equal(seen[0][0], 'trouble');
+  b.handle(ev('UserPromptSubmit', { prompt: 'y' })); for (let i = 0; i < 3; i++) b.handle(edit('f')); await settle(); assert.deepEqual(asked, ['codex', 'claude']); assert.deepEqual(seen.at(-1), ['drift', 'side quest']);
+  cx('PermissionRequest', step); assert.equal(seen.at(-1), 'needs'); cx('Interrupt'); assert.deepEqual(seen.at(-1), ['done', { big: false, anyWorking: true }]); assert.deepEqual([...b.heard], ['codex', 'claude']);
 });

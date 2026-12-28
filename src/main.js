@@ -4,7 +4,7 @@ const path = require('path');
 const { Sim } = require('./sim.js');
 const { Brain, serve } = require('./brain.js');
 const { makeJudge } = require('./judge.js');
-const { connect, disconnect, connected } = require('./connect.js');
+const { AGENTS, found, connect, disconnect, connected } = require('./connect.js');
 
 // The strip it lives in, in the dog's own units; `size` scales both the dog and the strip.
 const WIDE = 1500, TALL = 330, SIZES = { Tiny: 0.45, Small: 0.6, Medium: 0.8, Large: 1 }, COMMANDS = ['squirrel', 'fetch', 'accident', 'quit'];
@@ -73,16 +73,22 @@ function start() {
   }
 
   const node = process.env.SIDESQUIRREL_NODE;                  // set by bin/sidesquirrel.js; the hooks need it
-  function toggleConnect() {
-    try { if (connected()) { disconnect(); sim.say('dog', 'ok, not watching', 3); } else { connect(node); sim.say('dog', 'watching Claude Code!', 3); } }
+  function toggleConnect(agent) {
+    try {
+      if (connected(agent)) { disconnect(agent); sim.say('dog', 'ok, not watching', 3); }
+      else { connect(agent, node); sim.say('dog', agent === 'codex' ? 'now type /hooks in Codex and trust me' : 'watching Claude Code!', agent === 'codex' ? 12 : 3); }
+    }
     catch (e) { dialog.showErrorBox('sidesquirrel', e.message); }
     menu();
   }
 
   function menu() {
     const m = Menu.buildFromTemplate([
-      { label: 'Connect to Claude Code', type: 'checkbox', checked: connected(), enabled: !!node, click: toggleConnect },
-      { label: `Watch for squirrels (${brain.checks} Haiku checks so far)`, type: 'checkbox', checked: !!brain.judge && brain.watching, enabled: !!brain.judge, click: i => { brain.watching = i.checked; } },
+      ...Object.keys(AGENTS).filter(a => found().includes(a) || connected(a)).flatMap(a => [
+        { label: `Connect to ${AGENTS[a].name}`, type: 'checkbox', checked: connected(a), enabled: !!node, click: () => toggleConnect(a) },
+        ...(connected(a) && !brain.heard.has(a) ? [{ label: a === 'codex' ? '    Nothing heard yet. In Codex, type /hooks and trust me' : '    Nothing heard yet. Start a new session', enabled: false }] : []),
+      ]),
+      { label: `Watch for squirrels (${brain.checks} checks so far)`, type: 'checkbox', checked: !!brain.judge && brain.watching, enabled: !!brain.judge, click: i => { brain.watching = i.checked; } },
       { type: 'separator' },
       { label: 'Release a pretend squirrel', click: () => run({ cmd: 'squirrel' }) },
       { label: 'Size', submenu: Object.entries(SIZES).map(([label, s]) => ({ label, type: 'radio', checked: s === size, click: () => resize(s) })) },
@@ -121,9 +127,9 @@ function start() {
     tray.on('mouse-enter', menu);
     if (process.platform === 'win32') tray.on('click', popup);
     last = performance.now(); timer = setInterval(tick, 16); setInterval(() => brain.sweep(), 5000).unref();
-    try { await serve(brain, require('./pipe.js')()); } catch (e) { log('cannot listen for Claude Code:', e.message); }
+    try { await serve(brain, require('./pipe.js')()); } catch (e) { log('cannot listen for your agents:', e.message); }
     if (!connected()) sim.say('dog', HINT, 12);
-    log(connected() ? 'watching Claude Code.' : 'running, but not connected to Claude Code yet. Run: sidesquirrel connect');
-    if (opts.judge && !brain.judge) log('could not find the `claude` command, so no squirrels. Tugging still works.');
+    log(connected() ? `watching ${Object.keys(AGENTS).filter(connected).map(a => AGENTS[a].name).join(' and ')}.` : 'running, but not connected to Claude Code or Codex yet. Run: sidesquirrel connect');
+    if (opts.judge && !brain.judge) log('could not find the `claude` or `codex` command, so no squirrels. Tugging still works.');
   });
 }

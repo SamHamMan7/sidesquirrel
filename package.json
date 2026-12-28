@@ -1,7 +1,7 @@
 {
   "name": "sidesquirrel",
-  "version": "0.1.2",
-  "description": "A dog in the corner of your screen that watches Claude Code. When your agent chases a side quest, tug the leash.",
+  "version": "0.2.0",
+  "description": "A dog in the corner of your screen that watches Claude Code and Codex. When your agent chases a side quest, tug the leash.",
   "main": "src/main.js",
   "bin": {
     "sidesquirrel": "bin/sidesquirrel.js"
@@ -15,6 +15,7 @@
     "test": "node --test test/sim.test.js test/brain.test.js",
     "test:app": "electron test/app.js",
     "test:cli": "node test/cli.js",
+    "test:agents": "node test/agents.js claude codex",
     "clip": "electron demo/render.js"
   },
   "license": "MIT",
@@ -26,6 +27,7 @@
   },
   "keywords": [
     "claude-code",
+    "codex",
     "ai-agents",
     "desktop-pet",
     "electron",

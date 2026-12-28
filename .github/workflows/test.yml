@@ -10,6 +10,22 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  agents:
+    strategy:
+      fail-fast: false
+      matrix: { os: "${{ fromJSON(inputs.systems || '[\"windows-latest\", \"ubuntu-latest\"]') }}" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm install -g @openai/codex @anthropic-ai/claude-code
+      - run: npm run test:agents
+      - name: Codex again, with Node in a folder with a space in its name
+        if: runner.os == 'Windows'
+        run: TEST_NODE='C:\Program Files\nodejs\node.exe' node test/agents.js codex
   test:
     strategy:
       fail-fast: false

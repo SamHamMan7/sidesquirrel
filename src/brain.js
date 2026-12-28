@@ -1,4 +1,4 @@
-// Follows what each Claude Code session was asked to do, notices when it wanders, and passes on your tugs.
+// Follows what each Claude Code or Codex session was asked to do, notices when it wanders, and passes on your tugs.
 const { EventEmitter } = require('events');
 const net = require('net'), fs = require('fs');
 
@@ -12,16 +12,17 @@ function describe(tool, i = {}) {
 }
 
 class Brain extends EventEmitter {
-  // judge(asks, actions) resolves to a short label for the side quest, or null when the agent is on task.
+  // judge(asks, actions, agent) resolves to a short label for the side quest, or null when the agent is on task.
   constructor({ judge = null, every = 3, gapMs = 60000, now = Date.now } = {}) {
-    super(); Object.assign(this, { judge, every, gapMs, now }); this.sessions = new Map(); this.watching = true; this.checks = 0; this.pausedUntil = 0;
+    super(); Object.assign(this, { judge, every, gapMs, now }); this.sessions = new Map(); this.watching = true; this.checks = 0; this.paused = {}; this.heard = new Set();
   }
 
   handle(e) {
     if (!e || typeof e.session_id !== 'string') return null;
+    const agent = e.agent === 'codex' ? 'codex' : 'claude'; this.heard.add(agent);
     let s = this.sessions.get(e.session_id);
     if (e.agent_id) { if (s) s.seen = this.now(); return null; }  // subagents do what they are told; watch the main one
-    if (!s) this.sessions.set(e.session_id, s = { asks: [], acts: [], count: 0, unjudged: 0, judgedAt: -Infinity, epoch: 0, working: false, drift: null, tug: null });
+    if (!s) this.sessions.set(e.session_id, s = { agent, asks: [], acts: [], count: 0, unjudged: 0, judgedAt: -Infinity, epoch: 0, working: false, drift: null, tug: null });
     s.seen = this.now();
     switch (e.hook_event_name) {
       case 'UserPromptSubmit':
@@ -38,6 +39,8 @@ class Brain extends EventEmitter {
       }
       case 'PostToolUseFailure': if (e.tool_name === 'Bash' && TESTS.test(e.tool_input?.command || '')) this.emit('accident'); break;
       case 'Notification': if (['permission_prompt', 'elicitation_dialog', 'agent_needs_input'].includes(e.notification_type)) this.emit('needs'); break;
+      case 'PermissionRequest': this.emit('needs'); break;       // Codex
+      case 'Interrupt': this.reset(s); s.tug = null; s.working = false; this.emit('done', { big: false, anyWorking: this.anyWorking }); break;   // Codex
       case 'Stop': { const big = s.count >= 3; this.reset(s); s.tug = null; s.working = false; this.emit('done', { big, anyWorking: this.anyWorking }); break; }
       case 'SessionEnd': this.reset(s); this.sessions.delete(e.session_id); this.emit('done', { big: false, anyWorking: this.anyWorking }); break;
     }
@@ -61,9 +64,9 @@ class Brain extends EventEmitter {
   }
 
   async consider(s) {
-    if (!this.judge || !this.watching || s.busy || !s.asks.length || s.unjudged < this.every || this.now() - s.judgedAt < this.gapMs || this.now() < this.pausedUntil) return;
+    if (!this.judge || !this.watching || s.busy || !s.asks.length || s.unjudged < this.every || this.now() - s.judgedAt < this.gapMs || this.now() < (this.paused[s.agent] || 0)) return;
     s.busy = true; this.checks++; s.unjudged = 0; s.judgedAt = this.now(); const epoch = s.epoch;
-    let label; try { label = await this.judge(s.asks, s.acts); } catch (err) { this.pausedUntil = this.now() + 10 * 60e3; this.emit('trouble', err); }   // offline or out of usage: don't keep asking
+    let label; try { label = await this.judge(s.asks, s.acts, s.agent); } catch (err) { this.paused[s.agent] = this.now() + 10 * 60e3; this.emit('trouble', err); }   // offline or out of usage: don't keep asking
     finally { s.busy = false; }
     if (label === undefined || epoch !== s.epoch) return;
     if (label) { s.drift = oneLine(label, 40); this.emit('drift', s.drift); }

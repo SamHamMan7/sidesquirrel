@@ -3,15 +3,20 @@ const { spawn } = require('child_process');
 const path = require('path');
 const args = process.argv.slice(2), cmd = args[0];
 if (cmd === 'connect' || cmd === 'disconnect') {
-  try {
-    const f = require('../src/connect.js')[cmd]();
-    console.log(cmd === 'connect' ? `Connected. Added hooks to ${f}\nNew Claude Code sessions will show up. Undo with: sidesquirrel disconnect` : `Disconnected. Removed the dog's hooks from ${f}`);
-  } catch (e) { console.error(e.message); process.exit(1); }
-  process.exit(0);
+  const C = require('../src/connect.js'), on = cmd === 'connect', pick = args[1];
+  if (pick && !C.AGENTS[pick]) { console.error(`I only know: ${Object.keys(C.AGENTS).join(', ')}`); process.exit(1); }
+  for (const a of pick ? [pick] : on ? C.found() : Object.keys(C.AGENTS)) try {
+    if (!on && !C.connected(a)) continue;
+    const f = C[cmd](a); console.log(on ? `Connected to ${C.AGENTS[a].name}. Added hooks to ${f}` : `Disconnected from ${C.AGENTS[a].name}. Removed the dog's hooks from ${f}`);
+    if (on) console.log(a === 'codex' ? '  One more step: open Codex, type /hooks and trust them. Codex ignores them until you do.' : '  Sessions you start from now on will show up.');
+  } catch (e) { console.error(e.message); process.exitCode = 1; }
+  if (on) console.log('Undo with: sidesquirrel disconnect');
+  return;
 }
 if (args.includes('--help') || args.includes('-h')) {
   console.log(`sidesquirrel                      start the dog (bottom right of your screen)
-sidesquirrel connect              let it watch Claude Code (adds hooks to your user settings)
+sidesquirrel connect              let it watch Claude Code and Codex (adds hooks to your user settings)
+sidesquirrel connect codex        just one of them: claude or codex
 sidesquirrel disconnect           remove those hooks
 sidesquirrel squirrel ["label"]   release a pretend squirrel; nothing is sent to your agent
 sidesquirrel fetch                make it bring you a stick

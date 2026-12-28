@@ -16,8 +16,8 @@ let s = ''; process.stdin.on('data', d => s += d).on('end', () => {
 });`);
 const fake = path.join(dir, win ? 'claude.cmd' : 'claude');
 fs.writeFileSync(fake, win ? '@node "%~dp0fake.js" %*\r\n' : `#!/bin/sh\nexec node "${dir}/fake.js" "$@"\n`, { mode: 0o755 });
-Object.assign(process.env, { SIDESQUIRREL_CLAUDE: fake, SIDESQUIRREL_PIPE: win ? `\\\\.\\pipe\\sidesquirrel-app-${process.pid}` : path.join(dir, 'sock'), CLAUDE_CONFIG_DIR: dir, SIDESQUIRREL_NODE: process.env.npm_node_execpath || 'node' });
-delete process.env.SIDESQUIRREL_JUDGE;
+Object.assign(process.env, { SIDESQUIRREL_CLAUDE: fake, SIDESQUIRREL_PIPE: win ? `\\\\.\\pipe\\sidesquirrel-app-${process.pid}` : path.join(dir, 'sock'), CLAUDE_CONFIG_DIR: dir, CODEX_HOME: path.join(dir, 'codex'), SIDESQUIRREL_NODE: process.env.npm_node_execpath || 'node' });
+delete process.env.SIDESQUIRREL_JUDGE; fs.mkdirSync(process.env.CODEX_HOME);
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const until = async (what, fn, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await wait(30)) if (fn()) return; throw new Error('timed out waiting for: ' + what); };
@@ -32,7 +32,7 @@ const step = (file, extra) => hook('PreToolUse', { ...extra, tool_name: 'Write',
 let items, menu, icon, shown = 0, closed = 0;
 const build = Menu.buildFromTemplate; Menu.buildFromTemplate = t => { items = t; menu = build.call(Menu, t); menu.on('menu-will-show', () => shown++); menu.on('menu-will-close', () => closed++); return menu; };
 const setMenu = Tray.prototype.setContextMenu; Tray.prototype.setContextMenu = function (m) { icon = this; return setMenu.call(this, m); };
-const connectItem = () => items.find(i => i.label === 'Connect to Claude Code');
+const connectItem = (name = 'Claude Code') => items.find(i => i.label === 'Connect to ' + name);
 const settings = () => fs.readFileSync(path.join(dir, 'settings.json'), 'utf8');
 
 let cur = { x: 5, y: 5 };
@@ -52,6 +52,8 @@ app.on('browser-window-created', (_, w) => {
       await until('the tray menu', () => items); assert.ok(connectItem().enabled); assert.equal(connectItem().checked, false);
       connectItem().click(); assert.equal(connectItem().checked, true); assert.match(settings(), /hook\.js/);
       connectItem().click(); assert.equal(connectItem().checked, false); assert.doesNotMatch(settings(), /hook\.js/);
+      connectItem('Codex').click(); assert.ok(connectItem('Codex').checked && !connectItem().checked); assert.match(fs.readFileSync(path.join(process.env.CODEX_HOME, 'hooks.json'), 'utf8'), /--codex/);
+      assert.ok(items.some(i => /type \/hooks/.test(i.label))); await until('the /hooks hint', () => /type \/hooks/.test(v.bubble?.text)); connectItem('Codex').click(); assert.ok(!connectItem('Codex').checked);
 
       let d = at(v.dog.x, v.dog.y - 30); point(d); await until('the dog to be clickable', () => v.over === 'dog' && ignoring === false, 3000);
       mouse('mouseDown', { ...d, button: 'right' }); mouse('mouseUp', { ...d, button: 'right' }); await until('the right-click menu', () => shown === 1, 5000);
