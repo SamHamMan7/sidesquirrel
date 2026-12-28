@@ -1,7 +1,7 @@
 // npm run test:app [-- folder-for-screenshots]
 // The real app, window, pipe and hook script, from drift to shot to blocked tool call. The window is invisible,
 // the mouse is pretend, and so is Claude: a stand-in script answers the drift check.
-const { app, screen } = require('electron');
+const { app, screen, Menu } = require('electron');
 const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
 const shots = process.argv.slice(2).find(a => !a.startsWith('-') && !a.endsWith('app.js'));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sidesquirrel-app-')), win = process.platform === 'win32';
@@ -16,7 +16,7 @@ let s = ''; process.stdin.on('data', d => s += d).on('end', () => {
 });`);
 const fake = path.join(dir, win ? 'claude.cmd' : 'claude');
 fs.writeFileSync(fake, win ? '@node "%~dp0fake.js" %*\r\n' : `#!/bin/sh\nexec node "${dir}/fake.js" "$@"\n`, { mode: 0o755 });
-Object.assign(process.env, { SIDESQUIRREL_CLAUDE: fake, SIDESQUIRREL_PIPE: win ? `\\\\.\\pipe\\sidesquirrel-app-${process.pid}` : path.join(dir, 'sock'), CLAUDE_CONFIG_DIR: dir });
+Object.assign(process.env, { SIDESQUIRREL_CLAUDE: fake, SIDESQUIRREL_PIPE: win ? `\\\\.\\pipe\\sidesquirrel-app-${process.pid}` : path.join(dir, 'sock'), CLAUDE_CONFIG_DIR: dir, SIDESQUIRREL_NODE: process.env.npm_node_execpath || 'node' });
 delete process.env.SIDESQUIRREL_JUDGE;
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -28,6 +28,10 @@ const hook = (event, extra = {}) => new Promise(r => {
   p.stdin.end(JSON.stringify({ hook_event_name: event, session_id: 'test', ...extra }));
 });
 const step = (file, extra) => hook('PreToolUse', { ...extra, tool_name: 'Write', tool_input: { file_path: file, content: 'x' } });
+
+let tray; const build = Menu.buildFromTemplate; Menu.buildFromTemplate = t => { tray = t; return build.call(Menu, t); };
+const connectItem = () => tray.find(i => i.label === 'Connect to Claude Code');
+const settings = () => fs.readFileSync(path.join(dir, 'settings.json'), 'utf8');
 
 let cur = { x: 5, y: 5 };
 app.whenReady().then(() => { screen.getCursorScreenPoint = () => ({ ...cur }); });
@@ -43,6 +47,9 @@ app.on('browser-window-created', (_, w) => {
   w.once('show', async () => {
     try {
       await until('first frame', () => v); assert.equal(ignoring, true, 'clicks should pass through');
+      await until('the tray menu', () => tray); assert.ok(connectItem().enabled); assert.equal(connectItem().checked, false);
+      connectItem().click(); assert.equal(connectItem().checked, true); assert.match(settings(), /hook\.js/);
+      connectItem().click(); assert.equal(connectItem().checked, false); assert.doesNotMatch(settings(), /hook\.js/);
       await hook('UserPromptSubmit', { prompt: 'fix the typo in README.md' });
       await until('the dog to notice work', () => v.mode === 'home' && !v.idle);
       for (const f of ['poems/01.md', 'poems/02.md', 'poems/03.md']) assert.equal(await step(f), '');
