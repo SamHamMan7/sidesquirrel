@@ -46,10 +46,11 @@ function start() {
     return { x: a.x + a.width - w, y: a.y + a.height - h, width: w, height: h };
   };
   const local = p => ({ x: (p.x - area.x) / size, y: (p.y - area.y) / size });
-  function moved() { const a = strip(); if (['x', 'y', 'width', 'height'].some(k => a[k] !== area[k])) place(); }
+  function moved() { if (win.isDestroyed()) return; const a = strip(); if (['x', 'y', 'width', 'height'].some(k => a[k] !== area[k])) place(); }
   function place() { area = strip(); win.setBounds(area); const working = sim?.working; sim = new Sim({ width: area.width, height: area.height, size }); sim.working = !!working; held = false; }
 
   function tick() {
+    if (win.isDestroyed()) return clearInterval(timer);         // quitting: the window goes before the timer does
     const now = performance.now(), dt = (now - last) / 1000; last = now;
     const p = local(screen.getCursorScreenPoint());
     const over = sim.hit(p), want = held || !!over;
@@ -63,10 +64,11 @@ function start() {
   }
 
   function run(o) {
+    if (o.cmd === 'quit') return app.quit();
+    if (!sim || win.isDestroyed()) return;                      // still starting, or already quitting
     if (o.cmd === 'squirrel') sim.release(o.label, true);
     else if (o.cmd === 'fetch') sim.fetch();
     else if (o.cmd === 'accident') sim.accident(o.label || undefined);
-    else if (o.cmd === 'quit') app.quit();
     else { win.showInactive(); sim.say('dog', 'already here!', 2.5); }
   }
 
