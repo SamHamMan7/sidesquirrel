@@ -1,10 +1,10 @@
 const fs = require('fs');
-const { app, BrowserWindow, Tray, Menu, screen, ipcMain, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, screen, ipcMain, nativeImage, dialog } = require('electron');
 const path = require('path');
 const { Sim } = require('./sim.js');
 const { Brain, serve } = require('./brain.js');
 const { makeJudge } = require('./judge.js');
-const { connected } = require('./connect.js');
+const { connect, disconnect, connected } = require('./connect.js');
 
 // The strip it lives in, in the dog's own units; `size` scales both the dog and the strip.
 const WIDE = 1500, TALL = 330, SIZES = { Tiny: 0.45, Small: 0.6, Medium: 0.8, Large: 1 }, COMMANDS = ['squirrel', 'fetch', 'accident', 'quit'];
@@ -28,7 +28,7 @@ function start() {
   brain.on('accident', () => sim.accident('tests failed'));
   brain.on('done', ({ big, anyWorking }) => { sim.working = anyWorking; sim.clearAlert(); if (big) sim.fetch('done!'); });
   brain.on('delivered', () => { log('your agent got the message'); sim.say('dog', 'back to work!', 2.5); });
-  brain.on('trouble', e => log('could not check on the agent:', e.message));
+  brain.on('trouble', e => log('could not check on the agent, trying again in 10 minutes:', e.message));
 
   const prefs = path.join(app.getPath('userData'), 'prefs.json');
   try { const s = JSON.parse(fs.readFileSync(prefs, 'utf8')).size; if (Object.values(SIZES).includes(s)) size = s; } catch {}
@@ -39,6 +39,7 @@ function start() {
     return { x: a.x + a.width - w, y: a.y + a.height - h, width: w, height: h };
   };
   const local = p => ({ x: (p.x - area.x) / size, y: (p.y - area.y) / size });
+  function moved() { const a = strip(); if (['x', 'y', 'width', 'height'].some(k => a[k] !== area[k])) place(); }
   function place() { area = strip(); win.setBounds(area); const working = sim?.working; sim = new Sim({ width: area.width, height: area.height, size }); sim.working = !!working; held = false; }
 
   function tick() {
@@ -59,11 +60,19 @@ function start() {
     else if (o.cmd === 'fetch') sim.fetch();
     else if (o.cmd === 'accident') sim.accident(o.label || undefined);
     else if (o.cmd === 'quit') app.quit();
+    else { win.showInactive(); sim.say('dog', 'already here!', 2.5); }
+  }
+
+  const node = process.env.SIDESQUIRREL_NODE;                  // set by bin/sidesquirrel.js; the hooks need it
+  function toggleConnect() {
+    try { if (connected()) { disconnect(); sim.say('dog', 'ok, not watching', 3); } else { connect(node); sim.say('dog', 'watching Claude Code!', 3); } }
+    catch (e) { dialog.showErrorBox('sidesquirrel', e.message); }
+    menu();
   }
 
   function menu() {
     tray.setContextMenu(Menu.buildFromTemplate([
-      { label: connected() ? 'Connected to Claude Code' : 'Not connected. Run: sidesquirrel connect', enabled: false },
+      { label: 'Connect to Claude Code', type: 'checkbox', checked: connected(), enabled: !!node, click: toggleConnect },
       { label: `Watch for squirrels (${brain.checks} Haiku checks so far)`, type: 'checkbox', checked: !!brain.judge && brain.watching, enabled: !!brain.judge, click: i => { brain.watching = i.checked; } },
       { type: 'separator' },
       { label: 'Release a pretend squirrel', click: () => run({ cmd: 'squirrel' }) },
@@ -90,11 +99,13 @@ function start() {
     win.setAlwaysOnTop(true, 'floating'); win.setIgnoreMouseEvents(true);
     await win.loadFile(path.join(__dirname, 'overlay.html'));
     place(); win.showInactive(); win.setBounds(area);
-    screen.on('display-metrics-changed', place); screen.on('display-added', place); screen.on('display-removed', place);
+    for (const e of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(e, moved);
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'tray.png'))); tray.setToolTip('sidesquirrel'); menu();
     tray.on('mouse-enter', menu);
-    last = performance.now(); timer = setInterval(tick, 16);
+    if (process.platform === 'win32') tray.on('click', () => { menu(); tray.popUpContextMenu(); });
+    last = performance.now(); timer = setInterval(tick, 16); setInterval(() => brain.sweep(), 5000).unref();
     try { await serve(brain, require('./pipe.js')()); } catch (e) { log('cannot listen for Claude Code:', e.message); }
+    if (!connected()) sim.say('dog', 'click my tray icon to connect me', 9);
     log(connected() ? 'watching Claude Code.' : 'running, but not connected to Claude Code yet. Run: sidesquirrel connect');
     if (opts.judge && !brain.judge) log('could not find the `claude` command, so no squirrels. Tugging still works.');
   });

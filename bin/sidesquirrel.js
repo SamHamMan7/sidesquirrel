@@ -16,10 +16,19 @@ sidesquirrel disconnect           remove those hooks
 sidesquirrel squirrel ["label"]   release a pretend squirrel; nothing is sent to your agent
 sidesquirrel fetch                make it bring you a stick
 sidesquirrel quit                 put it away
---no-judge                  never call the small model; tugging still works`);
+--no-judge                        never call the small model; tugging still works
+--foreground                      stay in this terminal and print what happens`);
   process.exit(0);
 }
-const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
-const child = spawn(require('electron'), [path.join(__dirname, '..'), ...args], { stdio: 'inherit', env });
-child.on('exit', code => process.exit(code ?? 0));
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => child.kill());
+const talk = ['squirrel', 'fetch', 'accident', 'quit'].includes(cmd), stay = talk || args.includes('--foreground');
+const env = { ...process.env, SIDESQUIRREL_NODE: process.execPath }; delete env.ELECTRON_RUN_AS_NODE;
+const child = spawn(require('electron'), [path.join(__dirname, '..'), ...args], stay ? { stdio: 'inherit', env } : { stdio: 'ignore', detached: true, env });
+if (stay) {
+  child.on('exit', code => process.exit(code ?? 0));
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => child.kill());
+} else {
+  // It runs on its own so closing the terminal doesn't kill the dog. Wait a moment to catch a failed start.
+  child.on('error', e => { console.error('Could not start:', e.message); process.exit(1); });
+  child.on('exit', code => { if (code) console.error('It stopped right away. See why with: sidesquirrel --foreground'); else console.log('The dog is already out.'); process.exit(code ? 1 : 0); });
+  setTimeout(() => { console.log('The dog is out, bottom right of your screen. Use its tray icon to connect, resize or quit.'); child.unref(); process.exit(0); }, 2500);
+}

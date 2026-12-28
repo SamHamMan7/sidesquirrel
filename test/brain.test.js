@@ -25,6 +25,8 @@ test('stays quiet when on task, respects the gap, survives a failing judge', asy
   b.handle(ev('UserPromptSubmit', { prompt: 'x' }));
   for (let i = 0; i < 9; i++) { b.handle(edit('f')); await settle(); } assert.equal(calls.length, 1); assert.deepEqual(seen, []);
   tick(2000); b.handle(edit('f')); await settle(); assert.equal(seen[0][0], 'trouble');
+  for (let i = 0; i < 5; i++) { tick(60e3); b.handle(edit('f')); await settle(); } assert.equal(calls.length, 2);   // backs off
+  tick(6 * 60e3); b.handle(edit('f')); await settle(); assert.equal(calls.length, 3);
 });
 test('a verdict that arrives after a new prompt is ignored', async () => {
   let finish; const { b, seen } = setup([], { judge: () => new Promise(r => finish = r) });
@@ -36,6 +38,12 @@ test('subagents are ignored; nobody working means no one to tug; an unused tug d
   b.handle(ev('UserPromptSubmit', { prompt: 'x' })); b.tug();
   assert.equal(b.handle({ ...edit('f'), agent_id: 'sub' }), null);
   b.handle(ev('Stop')); b.handle(ev('UserPromptSubmit', { prompt: 'y' })); assert.equal(b.handle(edit('f')), null);
+});
+test('an interrupted session goes quiet: squirrel first, then the dog', async () => {
+  const { b, seen, tick } = setup(['side quest']); b.handle(ev('UserPromptSubmit', { prompt: 'x' })); for (let i = 0; i < 3; i++) b.handle(edit('f')); await settle();
+  tick(2 * 60e3); b.handle({ ...edit('f'), agent_id: 'sub' }); tick(2 * 60e3); b.sweep(); assert.ok(!seen.includes('calm'));   // a busy subagent counts as alive
+  tick(2 * 60e3); b.sweep(); assert.ok(seen.includes('calm')); assert.equal(b.anyWorking, true);
+  tick(8 * 60e3); b.sweep(); assert.equal(b.anyWorking, false); assert.equal(b.tug(), false); assert.deepEqual(seen.at(-1), ['done', { big: false, anyWorking: false }]);
 });
 test('tugs reach the session that drifted, not the busiest one', async () => {
   const { b } = setup(['side quest']); b.handle(ev('UserPromptSubmit', { prompt: 'x' })); for (let i = 0; i < 3; i++) b.handle(edit('f')); await settle();

@@ -14,13 +14,13 @@ function describe(tool, i = {}) {
 class Brain extends EventEmitter {
   // judge(asks, actions) resolves to a short label for the side quest, or null when the agent is on task.
   constructor({ judge = null, every = 3, gapMs = 60000, now = Date.now } = {}) {
-    super(); Object.assign(this, { judge, every, gapMs, now }); this.sessions = new Map(); this.watching = true; this.checks = 0;
+    super(); Object.assign(this, { judge, every, gapMs, now }); this.sessions = new Map(); this.watching = true; this.checks = 0; this.pausedUntil = 0;
   }
 
   handle(e) {
     if (!e || typeof e.session_id !== 'string') return null;
-    if (e.agent_id) return null;                                // subagents do what they are told; watch the main one
     let s = this.sessions.get(e.session_id);
+    if (e.agent_id) { if (s) s.seen = this.now(); return null; }  // subagents do what they are told; watch the main one
     if (!s) this.sessions.set(e.session_id, s = { asks: [], acts: [], count: 0, unjudged: 0, judgedAt: -Infinity, epoch: 0, working: false, drift: null, tug: null });
     s.seen = this.now();
     switch (e.hook_event_name) {
@@ -46,12 +46,25 @@ class Brain extends EventEmitter {
 
   // Forget recent actions. A verdict still in flight for the old epoch is ignored.
   reset(s) { s.acts = []; s.unjudged = 0; s.epoch++; if (s.drift) { s.drift = null; this.emit('calm'); } }
-  get anyWorking() { return [...this.sessions.values()].some(s => s.working && this.now() - s.seen < 15 * 60e3); }
+  get anyWorking() { return [...this.sessions.values()].some(s => s.working); }
+
+  // Pressing Esc in Claude Code sends no event, so a session that goes silent is assumed to have stopped.
+  sweep() {
+    const now = this.now(), before = this.anyWorking;
+    for (const [id, s] of this.sessions) {
+      const silent = now - s.seen;
+      if (s.drift && silent > 3 * 60e3) { this.reset(s); s.tug = null; }
+      if (s.working && silent > 10 * 60e3) { s.working = false; s.tug = null; }
+      if (silent > 24 * 3600e3) this.sessions.delete(id);
+    }
+    if (before && !this.anyWorking) this.emit('done', { big: false, anyWorking: false });
+  }
 
   async consider(s) {
-    if (!this.judge || !this.watching || s.busy || !s.asks.length || s.unjudged < this.every || this.now() - s.judgedAt < this.gapMs) return;
+    if (!this.judge || !this.watching || s.busy || !s.asks.length || s.unjudged < this.every || this.now() - s.judgedAt < this.gapMs || this.now() < this.pausedUntil) return;
     s.busy = true; this.checks++; s.unjudged = 0; s.judgedAt = this.now(); const epoch = s.epoch;
-    let label; try { label = await this.judge(s.asks, s.acts); } catch (err) { this.emit('trouble', err); } finally { s.busy = false; }
+    let label; try { label = await this.judge(s.asks, s.acts); } catch (err) { this.pausedUntil = this.now() + 10 * 60e3; this.emit('trouble', err); }   // offline or out of usage: don't keep asking
+    finally { s.busy = false; }
     if (label === undefined || epoch !== s.epoch) return;
     if (label) { s.drift = oneLine(label, 40); this.emit('drift', s.drift); }
     else if (s.drift) { s.drift = null; this.emit('calm'); }

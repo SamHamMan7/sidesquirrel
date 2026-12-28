@@ -65,7 +65,8 @@ test('shooting the squirrel: moving or sitting, by body or sign, only once', () 
 test('fetch, accident, alert and pat all end at home', () => {
   const s = make(); s.fetch(); run(s, 12); assert.equal(s.mode, 'home');
   s.accident('tests failed'); run(s, 2.5); assert.equal(s.poop.label, 'tests failed'); run(s, 16); assert.equal(s.poop, null);
-  s.alert(); run(s, 20); assert.equal(s.mode, 'bark'); s.clearAlert(); run(s, 1); assert.equal(s.mode, 'home');
+  s.alert(); run(s, 10); assert.equal(s.mode, 'bark'); run(s, 6); assert.equal(s.mode, 'home');
+  s.alert(); run(s, 1); s.grab({ x: s.dog.x, y: s.dog.y - 30 }); assert.equal(s.mode, 'home');
   assert.equal(s.grab({ x: s.dog.x, y: s.dog.y - 30 }), 'dog'); run(s, 3); assert.equal(s.mode, 'home');
 });
 test('news that arrives mid-chase waits until the dog is home', () => {

@@ -80,6 +80,7 @@
       const what = this.hit(p);
       if (what === 'ring' && this.mode !== 'yanked') { this.ring.where = 'held'; this.hand = { x: p.x, y: p.y }; this.flick = 0; }
       else if (what === 'squirrel') this.shoot();
+      else if (what === 'dog' && this.mode === 'bark') this.clearAlert();
       else if (what === 'dog' && this.mode === 'home') this.go('pat');
       return what;
     }
@@ -140,7 +141,10 @@
         if (s && Math.abs(d.x - s.x) < 250 && this.since < 0.8) this.runTo(clamp(s.x + s.side * 165, 70, this.w - 70), 700, dt); else d.vx = 0;
         if (s) d.dir = -s.side; if (this.since > GHOST_SECS) this.go('home'); }
       else if (this.mode === 'pat') { d.vx = 0; if (this.since > 1.6) this.go('home'); }
-      else if (this.mode === 'bark') { d.vx = 0; d.dir = -1; this.bubble = { who: 'dog', text: this.alertText, until: this.t + 0.1 }; }
+      else if (this.mode === 'bark') {                         // nothing tells us you approved, so it can't bark forever
+        d.vx = 0; d.dir = -1; this.bubble = { who: 'dog', text: this.alertText, until: this.t + 0.1 };
+        if (this.since > 15) this.clearAlert();
+      }
       else if (this.mode === 'fetch-out') { if (this.runTo(this.w + 110, 700, dt) < 40) this.go('fetch-away'); }
       else if (this.mode === 'fetch-away') { if (this.since > 0.6) { this.stick = { held: true }; this.go('fetch-back'); } }
       else if (this.mode === 'fetch-back') {

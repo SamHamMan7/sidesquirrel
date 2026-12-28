@@ -5,7 +5,9 @@ const EVENTS = { UserPromptSubmit: {}, PreToolUse: {}, PostToolUseFailure: { asy
 const file = () => path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'settings.json');
 const ours = h => Array.isArray(h.args) && h.args.includes(MARK);
 
+// `node` must be real Node, not Electron. realpath, because version managers hand out temporary links.
 function hooksFor(node = process.execPath) {
+  try { node = fs.realpathSync(node); } catch {}
   return Object.fromEntries(Object.entries(EVENTS).map(([e, extra]) => [e, [{ hooks: [{ type: 'command', command: node, args: [HOOK, MARK], timeout: 5, ...extra }] }]]));
 }
 function strip(settings) {
@@ -17,17 +19,17 @@ function strip(settings) {
   if (settings.hooks && !Object.keys(settings.hooks).length) delete settings.hooks;
   return settings;
 }
-function change(on) {
+function change(on, node) {
   const f = file(); let settings = {}, had = fs.existsSync(f);
   if (had) {
     try { settings = JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '') || '{}'); } catch (e) { throw new Error(`${f} is not valid JSON, so I left it alone (${e.message})`); }
     fs.copyFileSync(f, f + '.before-sidesquirrel');
   } else if (!on) return f;
   strip(settings);
-  if (on) { settings.hooks ||= {}; for (const [e, g] of Object.entries(hooksFor())) settings.hooks[e] = [...(settings.hooks[e] || []), ...g]; }
+  if (on) { settings.hooks ||= {}; for (const [e, g] of Object.entries(hooksFor(node))) settings.hooks[e] = [...(settings.hooks[e] || []), ...g]; }
   fs.mkdirSync(path.dirname(f), { recursive: true });
   fs.writeFileSync(f, JSON.stringify(settings, null, 2) + '\n');
   return f;
 }
 const connected = () => { try { return Object.values(JSON.parse(fs.readFileSync(file(), 'utf8')).hooks || {}).some(gs => gs.some(g => (g.hooks || []).some(ours))); } catch { return false; } };
-module.exports = { connect: () => change(true), disconnect: () => change(false), connected, hooksFor };
+module.exports = { connect: node => change(true, node), disconnect: () => change(false), connected, hooksFor };

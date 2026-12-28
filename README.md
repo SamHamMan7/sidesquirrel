@@ -1,5 +1,7 @@
 # sidesquirrel
 
+[![tests](https://github.com/SamHamMan7/sidesquirrel/actions/workflows/test.yml/badge.svg)](https://github.com/SamHamMan7/sidesquirrel/actions/workflows/test.yml)
+
 **You asked your coding agent for a bug fix. It's off chasing a side squirrel.**
 
 A small dog sits in the corner of your screen and watches Claude Code while you do something else. When the agent wanders off task, a squirrel runs past carrying a sign with whatever it's *actually* doing. Tug the leash, or shoot the squirrel, and your agent is told to get back to work.
@@ -12,13 +14,12 @@ You need [Node.js](https://nodejs.org) 22 or newer and [Claude Code](https://cod
 
 ```bash
 npm install -g github:SamHamMan7/sidesquirrel
-sidesquirrel connect     # let it watch Claude Code
-sidesquirrel             # start the dog
+sidesquirrel
 ```
 
-The first start downloads Electron, which is over 100 MB.
+Then click its tray icon and tick **Connect to Claude Code**. The first start downloads Electron, which is over 100 MB.
 
-Just want to play? Skip `connect`, then right-click the tray icon and pick **Release a pretend squirrel**.
+Just want to play? Don't connect it, and pick **Release a pretend squirrel** instead.
 
 ## What it does
 
@@ -42,20 +43,30 @@ At most once a minute, and only while your agent is taking steps, it asks Haiku 
 - **No API key:** it uses the `claude` command you're already signed in to.
 - **Usage:** a typical check is about 1,200 tokens and counts toward your plan. The tray icon shows how many it has made.
 - **What is sent:** your last three prompts and a short summary of recent actions, to Claude and nowhere else.
+- **Out of usage or offline?** It stops asking for 10 minutes at a time.
 - **Turn it off:** from the tray icon, or start with `--no-judge`. Tugging still works.
 
-`sidesquirrel connect` adds hooks to your Claude Code user settings and keeps a copy of the old file next to it. `sidesquirrel disconnect` removes them. If the dog isn't running, the hooks do nothing.
+Connecting adds hooks to your Claude Code user settings and keeps a copy of the old file next to it. If the dog isn't running, the hooks do nothing. If `claude` is installed somewhere unusual, set `SIDESQUIRREL_CLAUDE` to its full path.
+
+## Uninstall
+
+```bash
+sidesquirrel quit
+sidesquirrel disconnect     # do this first, or Claude Code will look for hooks that are gone
+npm uninstall -g sidesquirrel
+```
 
 ## Status
 
-Early. Tested on Windows. macOS and Linux should mostly work but nobody has tried them yet, so reports and fixes are welcome.
+Early. Used by hand on Windows only. On macOS and Linux the automated tests run on every change, but nobody has lived with it there yet, so reports and fixes are welcome. macOS and Linux may also show the dog a little differently, since that depends on the desktop.
 
 ```bash
 git clone https://github.com/SamHamMan7/sidesquirrel && cd sidesquirrel
 npm install
 npm start
-npm test
-npm run clip     # re-renders the GIF above
+npm test             # logic, hooks and settings
+npm run test:app     # the real app, invisible, with a pretend mouse and a pretend Claude
+npm run clip         # re-renders the GIF above
 ```
 
 Inspired by [OpenWhip](https://github.com/GitFrog1111/OpenWhip). Not affiliated with Anthropic.

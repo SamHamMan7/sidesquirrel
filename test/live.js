@@ -1,28 +1,70 @@
-// electron test/live.js <out-prefix> : the real app and window, but invisible, with a pretend cursor and click.
-const { app, screen } = require('electron'), path = require('path'), fs = require('fs');
-const out = process.argv[2]; process.argv = [...process.argv.slice(0, 2), '--no-judge'];
-app.setPath('userData', path.join(app.getPath('appData'), 'sidesquirrel'));
-let cur = { x: 400, y: 300 }, moves = 0;
+// npm run test:app [-- folder-for-screenshots]
+// The real app, window, pipe and hook script, from drift to shot to blocked tool call. The window is invisible,
+// the mouse is pretend, and so is Claude: a stand-in script answers the drift check.
+const { app, screen } = require('electron');
+const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
+const shots = process.argv.slice(2).find(a => !a.startsWith('-') && !a.endsWith('live.js'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sidesquirrel-app-')), win = process.platform === 'win32';
+app.setPath('userData', path.join(dir, 'data'));               // its own lock, so a dog you have running is left alone
+
+fs.writeFileSync(path.join(dir, 'fake.js'), `
+let s = ''; process.stdin.on('data', d => s += d).on('end', () => {
+  const a = process.argv.slice(2), ok = a.includes('-p') && a[a.indexOf('--model') + 1] === 'haiku' && a[a.indexOf('--tools') + 1] === '' && a[a.indexOf('--setting-sources') + 1] === '';
+  if (!ok) { console.error('bad arguments ' + JSON.stringify(a)); process.exit(1); }
+  console.log(JSON.stringify({ off_task: /AuthFactory/.test(s) && /fix the login bug/.test(s), doing: 'inventing AuthFactory' }));
+});`);
+const fake = path.join(dir, win ? 'claude.cmd' : 'claude');
+fs.writeFileSync(fake, win ? '@node "%~dp0fake.js" %*\r\n' : `#!/bin/sh\nexec node "${dir}/fake.js" "$@"\n`, { mode: 0o755 });
+Object.assign(process.env, { SIDESQUIRREL_CLAUDE: fake, SIDESQUIRREL_PIPE: win ? `\\\\.\\pipe\\sidesquirrel-app-${process.pid}` : path.join(dir, 'sock'), CLAUDE_CONFIG_DIR: dir });
+delete process.env.SIDESQUIRREL_JUDGE;
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (what, fn, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await wait(30)) if (fn()) return; throw new Error('timed out waiting for: ' + what); };
+const hook = (event, extra = {}) => new Promise(r => {
+  const p = spawn('node', [path.join(__dirname, '..', 'bin', 'hook.js')]); let out = '';
+  p.stdout.on('data', d => out += d); p.on('close', () => r(out && JSON.parse(out).hookSpecificOutput));
+  p.stdin.end(JSON.stringify({ hook_event_name: event, session_id: 'test', ...extra }));
+});
+const step = file => hook('PreToolUse', { tool_name: 'Write', tool_input: { file_path: file, content: 'x' } });
+
+let cur = { x: 5, y: 5 };
 app.whenReady().then(() => { screen.getCursorScreenPoint = () => ({ ...cur }); });
 app.on('browser-window-created', (_, w) => {
-  w.setOpacity(0); const ignores = [], real = w.setIgnoreMouseEvents.bind(w); w.setIgnoreMouseEvents = v => { ignores.push(v); real(true); };
-  w.webContents.on('console-message', e => { if (['error', 'warning'].includes(e.level)) console.log('page', e.level, e.message); });
-  let view; const send = w.webContents.send.bind(w.webContents); w.webContents.send = (c, v) => { if (c === 'frame') view = v; send(c, v); };
-  const snap = async n => fs.writeFileSync(`${out}-${n}.png`, (await w.webContents.capturePage()).toPNG());
-  const wait = ms => new Promise(r => setTimeout(r, ms));
+  w.setOpacity(0); let ignoring; const real = w.setIgnoreMouseEvents.bind(w); w.setIgnoreMouseEvents = v => { ignoring = v; real(true); };
+  let v; const send = w.webContents.send.bind(w.webContents); w.webContents.send = (c, x) => { if (c === 'frame') v = x; send(c, x); };
+  const problems = []; w.webContents.on('console-message', e => { if (e.level === 'error') problems.push(e.message); });
+  const snap = async n => shots && fs.writeFileSync(path.join(shots, n + '.png'), (await w.webContents.capturePage()).toPNG());
+  const at = (x, y) => ({ x: Math.round(x * v.size), y: Math.round(y * v.size) });
+  const mouse = (type, p) => w.webContents.sendInputEvent({ type, button: 'left', clickCount: 1, ...p });
+  const point = p => { const a = w.getBounds(); cur = { x: a.x + p.x, y: a.y + p.y }; };
+
   w.once('show', async () => {
-    const a = w.getBounds(); await wait(300); const k = view.size, ring = { x: Math.round(view.ring.x * k), y: Math.round(view.ring.y * k) };
-    await wait(4000); await snap('1-working');
-    cur = { x: a.x + ring.x, y: a.y + ring.y }; await wait(120);
-    w.webContents.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...ring }); await wait(120);
-    for (let i = 0; i < 14; i++) { cur.y -= 26; cur.x += 2; await wait(16); }
-    await snap('2-yank');
-    w.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, x: ring.x, y: 50 }); cur = { x: 400, y: 300 };
-    await wait(4500); 
-    app.emit('second-instance', {}, [], '', { cmd: 'squirrel', label: 'rewriting it in Rust' }); await wait(3000);
-    const s = { x: Math.round(view.squirrel.x * k), y: Math.round((view.squirrel.y - 35) * k) }; cur = { x: a.x + s.x, y: a.y + s.y }; await wait(40);
-    w.webContents.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...s }); w.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...s });
-    await wait(1000); console.log('squirrel is now', view.squirrel?.state, '| dog:', view.mode); await snap('3-shot'); console.log('window', JSON.stringify(a), 'click-through changes:', ignores.join()); app.quit();
+    try {
+      await until('first frame', () => v); assert.equal(ignoring, true, 'clicks should pass through');
+      await hook('UserPromptSubmit', { prompt: 'fix the login bug' });
+      await until('the dog to notice work', () => v.mode === 'home' && !v.idle);
+      for (const f of ['AuthFactory.ts', 'AbstractAuthFactory.ts', 'AuthFactoryFactory.ts']) assert.equal(await step(f), '');
+      await until('a squirrel', () => v.squirrel); assert.equal(v.squirrel.label, 'inventing AuthFactory');
+      await until('the chase', () => v.mode === 'chase' && v.since > 0.8); await snap('1-chase');
+
+      let p = at(v.squirrel.x, v.squirrel.y - 35); point(p); await until('the squirrel to be clickable', () => v.over === 'squirrel' && ignoring === false, 2000);
+      mouse('mouseDown', p); mouse('mouseUp', p); await until('the shot', () => v.squirrel?.state === 'shot', 2000); await wait(900); await snap('2-shot');
+      let r = await step('AuthFactory2.ts'); assert.equal(r.permissionDecision, 'deny'); assert.match(r.permissionDecisionReason, /shot down.*inventing AuthFactory.*fix the login bug/);
+      assert.equal(await step('login.ts'), '', 'only one step is blocked');
+
+      cur = { x: 5, y: 5 }; await until('the dog to come home', () => v.mode === 'home' && v.ring.where === 'post');
+      p = at(v.ring.x, v.ring.y); point(p); await until('the ring to be clickable', () => v.over === 'ring', 2000);
+      mouse('mouseDown', p); await until('a grip on the ring', () => v.ring.where === 'held', 2000);
+      for (let i = 0; i < 40 && v.mode !== 'yanked'; i++) { cur.y -= 30; await wait(12); }
+      assert.equal(v.mode, 'yanked'); await snap('3-yank'); mouse('mouseUp', p); cur = { x: 5, y: 5 };
+      r = await step('login.ts'); assert.match(r.permissionDecisionReason, /tugged your leash/);
+
+      await hook('Notification', { notification_type: 'permission_prompt' }); await until('barking', () => v.mode === 'bark');
+      await hook('Stop'); await until('a stick', () => v.stick); await snap('4-stick'); await until('rest', () => v.mode === 'home' && v.idle > 0.5, 20000);
+      assert.deepEqual(problems, []); console.log('app test passed on', process.platform); app.exit(0);
+    } catch (e) { console.error('app test FAILED:', e.message, JSON.stringify({ mode: v?.mode, ring: v?.ring, over: v?.over, squirrel: v?.squirrel, problems })); app.exit(1); }
   });
 });
+setTimeout(() => { console.error('app test FAILED: took too long'); app.exit(1); }, 75000);
+process.argv.length = 2;
 require('../src/main.js');
