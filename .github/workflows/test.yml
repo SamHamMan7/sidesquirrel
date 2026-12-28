@@ -1,17 +1,19 @@
 name: tests
 on:
-  push: { branches: [main, right-click] }
+  push: { branches: [main] }
   pull_request:
+  workflow_call:
+    inputs: { systems: { type: string, required: true } }
 permissions:
   contents: read
 concurrency:
-  group: tests-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   test:
     strategy:
       fail-fast: false
-      matrix: { os: [windows-latest, macos-latest, macos-15-intel, ubuntu-latest] }
+      matrix: { os: "${{ fromJSON(inputs.systems || '[\"windows-latest\", \"ubuntu-latest\"]') }}" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     defaults: { run: { shell: bash } }

@@ -10,7 +10,7 @@ A small dog sits in the corner of your screen and watches Claude Code while you 
 
 ## Install
 
-You need [Node.js](https://nodejs.org) 22 or newer and [Claude Code](https://code.claude.com).
+Made for Windows. macOS and Linux are experimental. You need [Node.js](https://nodejs.org) 22 or newer and [Claude Code](https://code.claude.com).
 
 ```bash
 npm install -g github:SamHamMan7/sidesquirrel
@@ -58,7 +58,7 @@ npm uninstall -g sidesquirrel
 
 ## Status
 
-Early. Used by hand on Windows only. On macOS and Linux the automated tests run on every change, but nobody has lived with it there yet, so reports and fixes are welcome. macOS and Linux may also show the dog a little differently, since that depends on the desktop.
+Early. macOS and Linux are experimental: there are automated tests for both, but nobody has used it there by hand yet, so reports and fixes are welcome.
 
 ```bash
 git clone https://github.com/SamHamMan7/sidesquirrel && cd sidesquirrel

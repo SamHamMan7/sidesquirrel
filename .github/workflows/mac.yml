@@ -1,0 +1,11 @@
+# Experimental, and Mac machines are sometimes hard to get, so this doesn't hold up the main tests.
+name: mac tests
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  mac:
+    uses: ./.github/workflows/test.yml
+    with: { systems: '["macos-latest"]' }
